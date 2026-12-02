@@ -69,7 +69,7 @@ etls:
     module: C_M_Clientes
     class: SQLServerToMongoMigration
     method: migrate_data
-    enabled: true
+    enabled: false
     schedule:
       type: interval
       every_minutes: 10
@@ -84,7 +84,7 @@ etls:
     module: C_M_Mercaderia
     class: SQLServerToMongoMigration
     method: migrate_product_data
-    enabled: true
+    enabled: false
     schedule:
       type: interval
       every_minutes: 10
@@ -99,7 +99,7 @@ etls:
     module: VG_M_Clientes
     class: SQLServerToMongoMigration
     method: migrate_data
-    enabled: true
+    enabled: false
     schedule:
       type: interval
       every_minutes: 5
@@ -114,7 +114,7 @@ etls:
     module: VG_M_Mercaderia
     class: SQLServerToMongoMigration
     method: migrate_product_data
-    enabled: true
+    enabled: false
     schedule:
       type: interval
       every_minutes: 5
@@ -129,7 +129,7 @@ etls:
     module: Etl_Maestro_Mixtos_cliente
     class: null
     method: ejecutar_tareas
-    enabled: true
+    enabled: false
     schedule:
       type: cron
       expression: 30 5 * * *
@@ -140,7 +140,7 @@ etls:
     module: Etl_Maestro_Mixtos_Producto
     class: null
     method: ejecutar_tareas
-    enabled: true
+    enabled: false
     schedule:
       type: cron
       expression: 0 4 * * *
@@ -151,7 +151,7 @@ etls:
     module: Etl_Maestro_Mixtos_Vendedor
     class: null
     method: ejecutar_tareas
-    enabled: true
+    enabled: false
     schedule:
       type: cron
       expression: 15 4 * * *
@@ -162,7 +162,7 @@ etls:
     module: Mixtos_CargaStock
     class: StockRadarSync
     method: ejecutar_sincronizacion
-    enabled: true
+    enabled: false
     schedule:
       type: interval
       every_minutes: 80
@@ -177,7 +177,7 @@ etls:
     module: Mixtos_datapedidohoy
     class: PedidosHoyETL
     method: ejecutar_etl
-    enabled: true
+    enabled: false
     schedule:
       type: interval
       every_minutes: 6
@@ -192,7 +192,7 @@ etls:
     module: Mixtos_carga_pedido_descuento
     class: PedidosHoyETL
     method: ejecutar_etl
-    enabled: true
+    enabled: false
     schedule:
       type: interval
       every_minutes: 7
@@ -207,7 +207,7 @@ etls:
     module: Mixtos_vegapuntos
     class: VegaCuotaPuntosSolesSyncRadar
     method: ejecutar_sincronizacion
-    enabled: true
+    enabled: false
     schedule:
       type: cron
       expression: 0 9 * * *
@@ -229,7 +229,7 @@ etls:
     module: Mixtos_Carga_zonasrutavendedor
     class: ZonaRutaVendedorSyncRadar
     method: ejecutar_sincronizacion
-    enabled: true
+    enabled: false
     schedule:
       type: cron
       expression: 10 5 * * *
@@ -240,7 +240,7 @@ etls:
     module: actualizarhistoricoforcemixtos_auto
     class: null
     method: refresh_materialized_view
-    enabled: true
+    enabled: false
     schedule:
       type: cron
       expression: 30 4 * * *
@@ -251,7 +251,7 @@ etls:
     module: Mixtos_ListaPrecios
     class: ListaPreciosSyncRadar
     method: ejecutar_sincronizacion
-    enabled: true
+    enabled: false
     schedule:
       type: interval
       every_minutes: 90
