@@ -1,17 +1,28 @@
 'use strict';
 
+const formatterCache = new Map();
+
+function getFormatter(timeZone) {
+  let fmt = formatterCache.get(timeZone);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      weekday: 'short',
+      hour12: false,
+    });
+    formatterCache.set(timeZone, fmt);
+  }
+  return fmt;
+}
+
 function getZonedParts(date, timeZone) {
-  const fmt = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    weekday: 'short',
-    hour12: false,
-  });
+  const fmt = getFormatter(timeZone);
   const parts = {};
   for (const p of fmt.formatToParts(date)) {
     parts[p.type] = p.value;
@@ -107,6 +118,7 @@ class ETLScheduler {
     this.logger = logger;
     this.timer = null;
     this.intervalNextRun = new Map(); // etlName -> timestamp ms
+    this.nextRunCache = new Map(); // etlName -> { iso, ts }
     this.lastMinuteFired = new Map(); // jobKey -> minuteKey
     this.lastCleanupDate = null;
   }
@@ -127,6 +139,7 @@ class ETLScheduler {
 
   resetSchedules() {
     this.intervalNextRun.clear();
+    this.nextRunCache.clear();
     const now = Date.now();
     const etls = this.configManager.config.etls || {};
     for (const [etlName, cfg] of Object.entries(etls)) {
@@ -214,9 +227,14 @@ class ETLScheduler {
       return new Date(nextMs).toISOString();
     }
 
-    // Search forward up to 7 days minute-by-minute (fast: max 10080 iterations, usually < 1440)
-    const now = new Date();
-    const startMs = Math.ceil(now.getTime() / 60000) * 60000;
+    const nowMs = Date.now();
+    const cached = this.nextRunCache.get(etlName);
+    if (cached && cached.ts > nowMs) {
+      return cached.iso;
+    }
+
+    // Search forward up to 7 days minute-by-minute (cached until it passes)
+    const startMs = Math.ceil(nowMs / 60000) * 60000;
     const maxMinutes = stype === 'fixed_times' ? 24 * 60 + 5 : 7 * 24 * 60;
 
     if (stype === 'fixed_times') {
@@ -226,19 +244,25 @@ class ETLScheduler {
       });
       if (!times.length) return null;
       for (let i = 0; i < maxMinutes; i++) {
-        const d = new Date(startMs + i * 60000);
-        const p = getZonedParts(d, tz);
-        if (times.includes(p.hhmm)) return d.toISOString();
+        const ts = startMs + i * 60000;
+        const p = getZonedParts(new Date(ts), tz);
+        if (times.includes(p.hhmm)) {
+          const iso = new Date(ts).toISOString();
+          this.nextRunCache.set(etlName, { iso, ts });
+          return iso;
+        }
       }
       return null;
     }
 
     if (stype === 'cron') {
       for (let i = 0; i < maxMinutes; i++) {
-        const d = new Date(startMs + i * 60000);
-        const p = getZonedParts(d, tz);
+        const ts = startMs + i * 60000;
+        const p = getZonedParts(new Date(ts), tz);
         if (matchesCron(sched.expression, p) && isWithinActiveHours(sched.active_hours, p)) {
-          return d.toISOString();
+          const iso = new Date(ts).toISOString();
+          this.nextRunCache.set(etlName, { iso, ts });
+          return iso;
         }
       }
     }
