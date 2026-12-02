@@ -1,0 +1,1109 @@
+# ============================================
+# ETL Hub - Configuración Central de ETLs
+# ============================================
+
+server:
+  host: '0.0.0.0'
+  port: 8080
+  db_path: 'data/etl_hub.db'
+  log_file: 'logs/etl_hub.log'
+
+# Directorios añadidos a sys.path (100% portables y relativos a ETLHub/jobs)
+etl_paths:
+  - 'jobs'
+  - 'jobs/mixtos'
+  - 'jobs/tiendas'
+  - 'jobs/cargas_independientes'
+  - 'jobs/carga_extra'
+  - 'jobs/maestros'
+  - 'jobs/promociones'
+
+connections:
+  # Conexión Principal Única de MongoDB (Todos los ETLs pueden apuntar aquí)
+  mongo_main:
+    uri: 'mongodb://192.168.2.49:27020'
+    database: 'tradde-mixtos'
+    max_pool: 25
+
+  sql_vega:
+    driver: 'SQL Server'
+    server: '192.168.2.16'
+    database: 'digalimenta41'
+    uid: 'Test10'
+    pwd: 'Peru2023'
+    pool_size: 5
+  sql_distribucion:
+    driver: 'SQL Server'
+    server: '192.168.2.50'
+    database: 'Distribucion'
+    uid: 'Test10'
+    pwd: 'Peru2023'
+    pool_size: 3
+  sql_replica:
+    driver: 'SQL Server'
+    server: '192.168.2.72'
+    database: 'digalimentarep2'
+    uid: 'Test10'
+    pwd: 'Peru2023'
+    pool_size: 3
+  mongo_tradde:
+    uri: 'mongodb://192.168.2.49:27020'
+    database: 'tradde-mixtos'
+    max_pool: 20
+  mongo_nestle:
+    uri: 'mongodb://192.168.2.49:27018'
+    database: 'tradde-nestle'
+    max_pool: 10
+
+groups:
+  tiendas:
+    display_name: 'Sincronización Tiendas'
+    execution_mode: 'sequential'
+    max_concurrent: 1
+  mixtos:
+    display_name: 'Sincronización Mixtos'
+    execution_mode: 'sequential'
+    max_concurrent: 1
+  cargas_independientes:
+    display_name: 'Cargas Independientes & Vistas'
+    execution_mode: 'sequential'
+    max_concurrent: 1
+  carga_extra:
+    display_name: 'Cargas Extra (Precios, Stock, Histórico)'
+    execution_mode: 'parallel'
+    max_concurrent: 3
+  maestros:
+    display_name: 'Maestros (Productos, Vendedores, Clientes)'
+    execution_mode: 'sequential'
+    max_concurrent: 1
+  promociones:
+    display_name: 'Promociones & Rebattes'
+    execution_mode: 'parallel'
+    max_concurrent: 2
+
+# ============================================
+# Definición de TODOS los ETLs (Desactivados por defecto)
+# ============================================
+etls:
+
+  # ══════════════════════════════════════════════════════
+  # GRUPO 1: TIENDAS
+  # ══════════════════════════════════════════════════════
+  tiendas_clientes_sql:
+    display_name: 'Conversión Clientes Tiendas (SQL)'
+    py_file: 'C_M_Clientes.py'
+    group: tiendas
+    module: C_M_Clientes
+    class: SQLServerToMongoMigration
+    method: migrate_data
+    enabled: false
+    schedule:
+      type: interval
+      every_minutes: 10
+      active_hours: ['06:30', '20:30']
+
+  tiendas_mercaderias_sql:
+    display_name: 'Conversión Mercaderías Tiendas (SQL)'
+    py_file: 'C_M_Mercaderia.py'
+    group: tiendas
+    module: C_M_Mercaderia
+    class: SQLServerToMongoMigration
+    method: migrate_product_data
+    enabled: false
+    schedule:
+      type: interval
+      every_minutes: 10
+      active_hours: ['06:30', '20:30']
+
+  vg_tiendas_clientes_sql:
+    display_name: 'Vista General Clientes Tiendas (SQL)'
+    py_file: 'VG_M_Clientes.py'
+    group: tiendas
+    module: VG_M_Clientes
+    class: SQLServerToMongoMigration
+    method: migrate_data
+    enabled: false
+    schedule:
+      type: interval
+      every_minutes: 5
+      active_hours: ['06:30', '20:30']
+
+  vg_tiendas_mercaderias_sql:
+    display_name: 'Vista General Mercaderías Tiendas (SQL)'
+    py_file: 'VG_M_Mercaderia.py'
+    group: tiendas
+    module: VG_M_Mercaderia
+    class: SQLServerToMongoMigration
+    method: migrate_product_data
+    enabled: false
+    schedule:
+      type: interval
+      every_minutes: 5
+      active_hours: ['06:30', '20:30']
+
+  tiendas_clientes_part1:
+    display_name: 'Tiendas Clientes Parte 1 (Subdivisiones)'
+    py_file: 'Tiendas_Cliente_part1.py'
+    group: tiendas
+    module: Tiendas_Cliente_part1
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '0 5 * * *'
+
+  carga_promo_pedido_force:
+    display_name: 'Carga Promo Pedido Force'
+    py_file: 'cargapromopedidoforce.py'
+    group: tiendas
+    module: cargapromopedidoforce
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: interval
+      every_minutes: 15
+      active_hours: ['06:00', '20:00']
+
+  opcional_data_gerardo:
+    display_name: 'Data Opcional Gerardo'
+    py_file: 'opcionaldatagerardo.py'
+    group: tiendas
+    module: opcionaldatagerardo
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '0 6 * * *'
+
+  # ══════════════════════════════════════════════════════
+  # GRUPO 2: MIXTOS (newcargar)
+  # ══════════════════════════════════════════════════════
+  c_mixtos_clientes:
+    display_name: 'Mixtos - Conversión Clientes'
+    py_file: 'C_1_Mixtos_Clientes.py'
+    group: mixtos
+    module: C_1_Mixtos_Clientes
+    class: ClienteSyncRadar
+    method: ejecutar_sincronizacion
+    enabled: false
+    schedule:
+      type: interval
+      every_minutes: 2
+      active_hours: ['05:00', '21:00']
+
+  c_mixtos_mercaderias:
+    display_name: 'Mixtos - Conversión Mercaderías'
+    py_file: 'C_1_Mixtos_Mercaderias.py'
+    group: mixtos
+    module: C_1_Mixtos_Mercaderias
+    class: MercaderiaSyncRadar
+    method: ejecutar_sincronizacion
+    enabled: false
+    schedule:
+      type: interval
+      every_minutes: 2
+      active_hours: ['05:00', '21:00']
+
+  c_mixtos_vendedores:
+    display_name: 'Mixtos - Conversión Vendedores'
+    py_file: 'C_1_Mixtos_Vendedores.py'
+    group: mixtos
+    module: C_1_Mixtos_Vendedores
+    class: VendedorSyncRadar
+    method: ejecutar_sincronizacion
+    enabled: false
+    schedule:
+      type: interval
+      every_minutes: 2
+      active_hours: ['05:00', '21:00']
+
+  vg_mixtos_clientes:
+    display_name: 'Mixtos - Vista General Clientes'
+    py_file: 'VG_2_Mixtos_Clientes.py'
+    group: mixtos
+    module: VG_2_Mixtos_Clientes
+    class: ClienteSyncRadar
+    method: ejecutar_sincronizacion
+    enabled: false
+    schedule:
+      type: interval
+      every_minutes: 5
+      active_hours: ['05:00', '21:00']
+
+  vg_mixtos_mercaderias:
+    display_name: 'Mixtos - Vista General Mercaderías'
+    py_file: 'VG_2_Mixtos_Mercaderias.py'
+    group: mixtos
+    module: VG_2_Mixtos_Mercaderias
+    class: MercaderiaSyncRadar
+    method: ejecutar_sincronizacion
+    enabled: false
+    schedule:
+      type: interval
+      every_minutes: 5
+      active_hours: ['05:00', '21:00']
+
+  vg_mixtos_vendedores:
+    display_name: 'Mixtos - Vista General Vendedores'
+    py_file: 'VG_2_Mixtos_Vendedores.py'
+    group: mixtos
+    module: VG_2_Mixtos_Vendedores
+    class: VendedorSyncRadar
+    method: ejecutar_sincronizacion
+    enabled: false
+    schedule:
+      type: interval
+      every_minutes: 5
+      active_hours: ['05:00', '21:00']
+
+  mixtos_lista_precios:
+    display_name: 'Mixtos - Lista de Precios'
+    py_file: 'Mixtos_ListaPrecios.py'
+    group: mixtos
+    module: Mixtos_ListaPrecios
+    class: ListaPreciosSyncRadar
+    method: ejecutar_sincronizacion
+    enabled: false
+    schedule:
+      type: interval
+      every_minutes: 10
+      active_hours: ['05:00', '21:00']
+
+  mixtos_carga_stock:
+    display_name: 'Mixtos - Carga Stock Radar'
+    py_file: 'Mixtos_CargaStock.py'
+    group: mixtos
+    module: Mixtos_CargaStock
+    class: StockRadarSync
+    method: ejecutar_sincronizacion
+    enabled: false
+    schedule:
+      type: interval
+      every_minutes: 10
+      active_hours: ['05:00', '21:00']
+
+  pedidos_hoy_mixtos:
+    display_name: 'Mixtos - Pedidos del Día'
+    py_file: 'Mixtos_datapedidohoy.py'
+    group: mixtos
+    module: Mixtos_datapedidohoy
+    class: PedidosHoyETL
+    method: ejecutar_etl
+    enabled: false
+    schedule:
+      type: interval
+      every_minutes: 1
+      active_hours: ['05:00', '20:00']
+
+  pedidos_descuento_mixtos:
+    display_name: 'Mixtos - Pedidos Descuento'
+    py_file: 'Mixtos_carga_pedido_descuento.py'
+    group: mixtos
+    module: Mixtos_carga_pedido_descuento
+    class: PedidosHoyETL
+    method: ejecutar_etl
+    enabled: false
+    schedule:
+      type: interval
+      every_minutes: 1
+      active_hours: ['05:00', '20:00']
+
+  vega_puntos_mixtos:
+    display_name: 'Mixtos - Vega Cuota Puntos Soles'
+    py_file: 'Mixtos_vegapuntos.py'
+    group: mixtos
+    module: Mixtos_vegapuntos
+    class: VegaCuotaPuntosSolesSyncRadar
+    method: ejecutar_sincronizacion
+    enabled: false
+    schedule:
+      type: cron
+      expression: '45 5 * * *'
+
+  mixtos_cantidad_promo:
+    display_name: 'Mixtos - Cantidad Promo'
+    py_file: 'Mixtos_Cargacantidadpromo.py'
+    group: mixtos
+    module: Mixtos_Cargacantidadpromo
+    class: cargarcantidadpromo
+    method: ejecutar_respaldo
+    enabled: false
+    schedule:
+      type: cron
+      expression: '45 4 * * *'
+
+  mixtos_lista_precios_grupo_ventas:
+    display_name: 'Mixtos - Lista Precios Grupo Ventas'
+    py_file: 'Mixtos_Carga_listapreciosgrupoventas.py'
+    group: mixtos
+    module: Mixtos_Carga_listapreciosgrupoventas
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '0 5 * * *'
+
+  mixtos_zonas_ruta_vendedor:
+    display_name: 'Mixtos - Zonas Ruta Vendedor'
+    py_file: 'Mixtos_Carga_zonasrutavendedor.py'
+    group: mixtos
+    module: Mixtos_Carga_zonasrutavendedor
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '10 5 * * *'
+
+  mixtos_zonas_eliminadas_direccion:
+    display_name: 'Mixtos - Zonas Eliminadas Dirección'
+    py_file: 'Mixtos_Carga_zonaseliminadasdireccion.py'
+    group: mixtos
+    module: Mixtos_Carga_zonaseliminadasdireccion
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '15 5 * * *'
+
+  mixtos_cliente_part1:
+    display_name: 'Mixtos - Cliente Parte 1 (Subdivisiones)'
+    py_file: 'Mixtos_Cliente_part1.py'
+    group: mixtos
+    module: Mixtos_Cliente_part1
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '20 5 * * *'
+
+  mixtos_mercaderia_part1:
+    display_name: 'Mixtos - Mercadería Parte 1'
+    py_file: 'Mixtos_Mercaderia_part1.py'
+    group: mixtos
+    module: Mixtos_Mercaderia_part1
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '25 5 * * *'
+
+  mixtos_vendedor_part1:
+    display_name: 'Mixtos - Vendedor Parte 1'
+    py_file: 'Mixtos_Vendedor_part1.py'
+    group: mixtos
+    module: Mixtos_Vendedor_part1
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '30 5 * * *'
+
+  mixtos_comparacion_lista_precios:
+    display_name: 'Mixtos - Comparación Lista Precios'
+    py_file: 'Mixtos_comparacionlistaprecios.py'
+    group: mixtos
+    module: Mixtos_comparacionlistaprecios
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '35 5 * * *'
+
+  actualizar_historico_force_mixtos:
+    display_name: 'Mixtos - Actualizar Histórico Force'
+    py_file: 'actualizarhistoricoforcemixtos.py'
+    group: mixtos
+    module: actualizarhistoricoforcemixtos
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '0 4 * * *'
+
+  actualizar_historico_force_mixtos_auto:
+    display_name: 'Mixtos - Actualizar Histórico Force Auto'
+    py_file: 'actualizarhistoricoforcemixtos_auto.py'
+    group: mixtos
+    module: actualizarhistoricoforcemixtos_auto
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '30 4 * * *'
+
+  # ══════════════════════════════════════════════════════
+  # GRUPO 3: CARGAS INDEPENDIENTES & VISTAS
+  # ══════════════════════════════════════════════════════
+  carga_cliente_indep:
+    display_name: 'Carga Cliente'
+    py_file: 'carga_cliente.py'
+    group: cargas_independientes
+    module: carga_cliente
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '0 3 * * *'
+
+  carga_direccion_indep:
+    display_name: 'Carga Dirección'
+    py_file: 'carga_direccion.py'
+    group: cargas_independientes
+    module: carga_direccion
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '10 3 * * *'
+
+  carga_direccion_cliente_indep:
+    display_name: 'Carga Dirección Cliente'
+    py_file: 'carga_direccion_cliente.py'
+    group: cargas_independientes
+    module: carga_direccion_cliente
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '20 3 * * *'
+
+  carga_master_cliente_indep:
+    display_name: 'Carga Master Cliente'
+    py_file: 'carga_master_cliente.py'
+    group: cargas_independientes
+    module: carga_master_cliente
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '30 3 * * *'
+
+  carga_mercaderia_indep:
+    display_name: 'Carga Mercadería'
+    py_file: 'carga_mercaderia.py'
+    group: cargas_independientes
+    module: carga_mercaderia
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '40 3 * * *'
+
+  carga_unidad_indep:
+    display_name: 'Carga Unidad'
+    py_file: 'carga_unidad.py'
+    group: cargas_independientes
+    module: carga_unidad
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '50 3 * * *'
+
+  conversion_clientes_indep:
+    display_name: 'Conversión Clientes'
+    py_file: 'conversion_clientes.py'
+    group: cargas_independientes
+    module: conversion_clientes
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '0 4 * * *'
+
+  conversion_productos_indep:
+    display_name: 'Conversión Productos'
+    py_file: 'conversion_productos.py'
+    group: cargas_independientes
+    module: conversion_productos
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '10 4 * * *'
+
+  conversion_vendedores_indep:
+    display_name: 'Conversión Vendedores'
+    py_file: 'conversion_vendedores.py'
+    group: cargas_independientes
+    module: conversion_vendedores
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '20 4 * * *'
+
+  vista_general_cliente_indep:
+    display_name: 'Vista General Cliente'
+    py_file: 'vista_general_cliente.py'
+    group: cargas_independientes
+    module: vista_general_cliente
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '30 4 * * *'
+
+  vista_general_mercaderia_indep:
+    display_name: 'Vista General Mercadería'
+    py_file: 'vista_general_mercaderia.py'
+    group: cargas_independientes
+    module: vista_general_mercaderia
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '40 4 * * *'
+
+  vista_general_vendedor_indep:
+    display_name: 'Vista General Vendedor'
+    py_file: 'vista_general_vendedor.py'
+    group: cargas_independientes
+    module: vista_general_vendedor
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '50 4 * * *'
+
+  # ══════════════════════════════════════════════════════
+  # GRUPO 4: CARGAS EXTRA
+  # ══════════════════════════════════════════════════════
+  precios_mixtos_reemplazar:
+    display_name: 'Precios Mixtos (Refresh Completo)'
+    py_file: 'carga_precios_mixtos_reemplazar.py'
+    group: carga_extra
+    module: carga_precios_mixtos_reemplazar
+    class: null
+    method: etl_process_lista_precios_complete_refresh
+    enabled: false
+    schedule:
+      type: fixed_times
+      times: ['05:20', '08:20', '09:20', '10:20', '12:20', '14:15', '15:15', '16:15', '17:15', '18:15', '19:15']
+
+  stock_nestle_radar:
+    display_name: 'Stock Nestlé / Radar'
+    py_file: 'cargar_data_stock.py'
+    group: carga_extra
+    module: cargar_data_stock
+    class: null
+    method: etl_process_stock
+    enabled: false
+    schedule:
+      type: cron
+      expression: '30 4 * * *'
+
+  data_historica:
+    display_name: 'Data Histórica'
+    py_file: 'cargar_datahistorica.py'
+    group: carga_extra
+    module: cargar_datahistorica
+    class: null
+    method: etl_process
+    enabled: false
+    params:
+      date_range: auto
+    schedule:
+      type: cron
+      expression: '30 4 * * *'
+
+  data_historica_codigo_directo:
+    display_name: 'Data Histórica Código Directo Manual'
+    py_file: 'cargar_datahistorica_codigodirectomanual.py'
+    group: carga_extra
+    module: cargar_datahistorica_codigodirectomanual
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '45 4 * * *'
+
+  pedidos_hoy_nestle:
+    display_name: 'Pedidos Hoy (Nestlé)'
+    py_file: 'cargar_datapedidohoy.py'
+    group: carga_extra
+    module: cargar_datapedidohoy
+    class: null
+    method: etl_process_datahoy
+    enabled: false
+    schedule:
+      type: cron
+      expression: '30 4 * * *'
+
+  promo_cantidad:
+    display_name: 'Promo Cantidad'
+    py_file: 'cargar_data_cantidadpromo.py'
+    group: carga_extra
+    module: cargar_data_cantidadpromo
+    class: null
+    method: etl_process_s
+    enabled: false
+    params:
+      date_range: auto
+    schedule:
+      type: cron
+      expression: '30 4 * * *'
+
+  cargar_vegapuntos_extra:
+    display_name: 'Cargar VegaPuntos'
+    py_file: 'cargar_vegapuntos.py'
+    group: carga_extra
+    module: cargar_vegapuntos
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '0 5 * * *'
+
+  cuota_rebatte:
+    display_name: 'Cuota Rebatte'
+    py_file: 'cargar_data_cuota_rebatte.py'
+    group: carga_extra
+    module: cargar_data_cuota_rebatte
+    class: null
+    method: etl_process_cuotareabtte
+    enabled: false
+    schedule:
+      type: cron
+      expression: '30 4 * * *'
+
+  cuota_rebatte_detergente:
+    display_name: 'Cuota Rebatte Detergente'
+    py_file: 'cargar_data_cuota_rebatte_DETERGENTE.py'
+    group: carga_extra
+    module: cargar_data_cuota_rebatte_DETERGENTE
+    class: null
+    method: etl_process_cuotareabtte_DETERGENTE
+    enabled: false
+    schedule:
+      type: cron
+      expression: '35 4 * * *'
+
+  cuota_rebatte_maquina:
+    display_name: 'Cuota Rebatte Máquina'
+    py_file: 'cargar_data_cuota_rebatte_MAQUINA.py'
+    group: carga_extra
+    module: cargar_data_cuota_rebatte_MAQUINA
+    class: null
+    method: etl_process_cuotareabtte_MAQUINA
+    enabled: false
+    schedule:
+      type: cron
+      expression: '40 4 * * *'
+
+  carga_pedido_descuento_extra:
+    display_name: 'Carga Pedido Descuento'
+    py_file: 'carga_pedido_descuento.py'
+    group: carga_extra
+    module: carga_pedido_descuento
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '45 4 * * *'
+
+  precios_valvoline:
+    display_name: 'Precios Valvoline (PostgreSQL)'
+    py_file: 'carga_precios_valvoline.py'
+    group: carga_extra
+    module: carga_precios_valvoline
+    class: null
+    method: etl_process_lista_precios_pg
+    enabled: false
+    schedule:
+      type: interval
+      every_minutes: 10
+      active_hours: ['06:00', '19:00']
+
+  comparacion_lista_precios_extra:
+    display_name: 'Comparación Lista Precios Extra'
+    py_file: 'comparacionlistaprecios.py'
+    group: carga_extra
+    module: comparacionlistaprecios
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '50 4 * * *'
+
+  comparacion_zona_direccion_extra:
+    display_name: 'Comparación Zona Dirección'
+    py_file: 'comparacionzonadireccion.py'
+    group: carga_extra
+    module: comparacionzonadireccion
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '55 4 * * *'
+
+  comparacion_zona_ruta_vendedor_extra:
+    display_name: 'Comparación Zona Ruta Vendedor'
+    py_file: 'comparacionzonarutavendedor.py'
+    group: carga_extra
+    module: comparacionzonarutavendedor
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '0 5 * * *'
+
+  # ══════════════════════════════════════════════════════
+  # GRUPO 5: MAESTROS
+  # ══════════════════════════════════════════════════════
+  maestro_producto:
+    display_name: 'Maestro Producto (Tipo, Marca, Línea, Unidad)'
+    py_file: 'Etl_Maestro_Mixtos_Producto.py'
+    group: maestros
+    module: Etl_Maestro_Mixtos_Producto
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '0 4 * * *'
+
+  maestro_vendedor:
+    display_name: 'Maestro Vendedor'
+    py_file: 'Etl_Maestro_Mixtos_Vendedor.py'
+    group: maestros
+    module: Etl_Maestro_Mixtos_Vendedor
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '15 4 * * *'
+
+  maestro_cliente:
+    display_name: 'Maestro Cliente'
+    py_file: 'Etl_Maestro_Mixtos_cliente.py'
+    group: maestros
+    module: Etl_Maestro_Mixtos_cliente
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '30 4 * * *'
+
+  # ══════════════════════════════════════════════════════
+  # GRUPO 6: PROMOCIONES & REBATTES (Nuevaspromos)
+  # ══════════════════════════════════════════════════════
+  cuota_davinci_oficial:
+    display_name: 'Cuota Davinci Oficial'
+    py_file: 'CuotaDavinciOficial.py'
+    group: promociones
+    module: CuotaDavinciOficial
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '0 5 * * *'
+
+  cuota_davinci_new:
+    display_name: 'Cuota Davinci New'
+    py_file: 'CuotaDavincinew.py'
+    group: promociones
+    module: CuotaDavincinew
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '10 5 * * *'
+
+  historico_new_promo:
+    display_name: 'Histórico New'
+    py_file: 'Historiconew.py'
+    group: promociones
+    module: Historiconew
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '20 5 * * *'
+
+  hoy_data_new_promo:
+    display_name: 'Hoy Data New'
+    py_file: 'HoyDatanew.py'
+    group: promociones
+    module: HoyDatanew
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '30 5 * * *'
+
+  caracteristica_nueva_modalidad:
+    display_name: 'Característica Nueva Modalidad'
+    py_file: 'Caracteristicanuevamodalidad.py'
+    group: promociones
+    module: Caracteristicanuevamodalidad
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '40 5 * * *'
+
+  carga_criterio_surtido:
+    display_name: 'Carga Criterio Surtido'
+    py_file: 'Carga_criteriosurtido.py'
+    group: promociones
+    module: Carga_criteriosurtido
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '50 5 * * *'
+
+  minirebatte_cantidad_pedidohoy_general:
+    display_name: 'MiniRebatte - Cantidad Pedido Hoy General'
+    py_file: 'MiniRebatte_CantidadPedidohoyGeneral.py'
+    group: promociones
+    module: MiniRebatte_CantidadPedidohoyGeneral
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '0 6 * * *'
+
+  minirebatte_cantidad_pedidohoy_maquina:
+    display_name: 'MiniRebatte - Cantidad Pedido Hoy Máquina'
+    py_file: 'MiniRebatte_CantidadPedidohoyMaquina.py'
+    group: promociones
+    module: MiniRebatte_CantidadPedidohoyMaquina
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '10 6 * * *'
+
+  minirebatte_cantidad_pedidohoy_shampo:
+    display_name: 'MiniRebatte - Cantidad Pedido Hoy Shampo'
+    py_file: 'MiniRebatte_CantidadPedidohoyShampo.py'
+    group: promociones
+    module: MiniRebatte_CantidadPedidohoyShampo
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '20 6 * * *'
+
+  minirebatte_cuota_maquina:
+    display_name: 'MiniRebatte - Cuota Máquina'
+    py_file: 'MiniRebatte_Cuota_maquina.py'
+    group: promociones
+    module: MiniRebatte_Cuota_maquina
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '30 6 * * *'
+
+  minirebatte_cuota_shampo:
+    display_name: 'MiniRebatte - Cuota Shampo'
+    py_file: 'MiniRebatte_Cuota_shampo.py'
+    group: promociones
+    module: MiniRebatte_Cuota_shampo
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '40 6 * * *'
+
+  minirebatte_historico_maquina:
+    display_name: 'MiniRebatte - Histórico Máquina'
+    py_file: 'MiniRebatte_Hisotrico_Maquina.py'
+    group: promociones
+    module: MiniRebatte_Hisotrico_Maquina
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '50 6 * * *'
+
+  minirebatte_historico_shampo:
+    display_name: 'MiniRebatte - Histórico Shampo'
+    py_file: 'MiniRebatte_Hisotrico_shampo.py'
+    group: promociones
+    module: MiniRebatte_Hisotrico_shampo
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '0 7 * * *'
+
+  minirebatte_pedidohoy_maquinas:
+    display_name: 'MiniRebatte - Pedido Hoy Máquinas'
+    py_file: 'MiniRebatte_PedidoHoy_maquinas.py'
+    group: promociones
+    module: MiniRebatte_PedidoHoy_maquinas
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '10 7 * * *'
+
+  minirebatte_pedidohoy_shampo:
+    display_name: 'MiniRebatte - Pedido Hoy Shampo'
+    py_file: 'MiniRebatte_PedidoHoy_Shampo.py'
+    group: promociones
+    module: MiniRebatte_PedidoHoy_Shampo
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '20 7 * * *'
+
+  minirebatte_criterios_maquinas:
+    display_name: 'MiniRebatte - Criterios Máquinas'
+    py_file: 'MiniRebatte_criterios_Maquinas.py'
+    group: promociones
+    module: MiniRebatte_criterios_Maquinas
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '30 7 * * *'
+
+  minirebatte_criterios_shampo:
+    display_name: 'MiniRebatte - Criterios Shampo'
+    py_file: 'MiniRebatte_criterios_Shampo.py'
+    group: promociones
+    module: MiniRebatte_criterios_Shampo
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '40 7 * * *'
+
+  rebatte_cantidad_pedidohoy:
+    display_name: 'Rebatte - Cantidad Pedido Hoy'
+    py_file: 'Rebatte_CantidadPedidoHoy.py'
+    group: promociones
+    module: Rebatte_CantidadPedidoHoy
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '50 7 * * *'
+
+  rebatte_cantidad_promo_01:
+    display_name: 'Rebatte - Cantidad Promo 01'
+    py_file: 'Rebatte_CantidadPromo_01.py'
+    group: promociones
+    module: Rebatte_CantidadPromo_01
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '0 8 * * *'
+
+  rebatte_cuota:
+    display_name: 'Rebatte - Cuota'
+    py_file: 'Rebatte_Cuota.py'
+    group: promociones
+    module: Rebatte_Cuota
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '10 8 * * *'
+
+  rebatte_cuota_farmacia:
+    display_name: 'Rebatte - Cuota Farmacia'
+    py_file: 'Rebatte_CuotaFarmacia.py'
+    group: promociones
+    module: Rebatte_CuotaFarmacia
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '20 8 * * *'
+
+  rebatte_historico_01:
+    display_name: 'Rebatte - Histórico 01'
+    py_file: 'Rebatte_Hisotrico_01.py'
+    group: promociones
+    module: Rebatte_Hisotrico_01
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '30 8 * * *'
+
+  rebatte_pedido_hoy_01:
+    display_name: 'Rebatte - Pedido Hoy 01'
+    py_file: 'Rebatte_PedidoHoy_01.py'
+    group: promociones
+    module: Rebatte_PedidoHoy_01
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '40 8 * * *'
+
+  rebatte_criterios_01:
+    display_name: 'Rebatte - Criterios 01'
+    py_file: 'Rebatte_criterios_01.py'
+    group: promociones
+    module: Rebatte_criterios_01
+    class: null
+    method: main
+    enabled: false
+    schedule:
+      type: cron
+      expression: '50 8 * * *'

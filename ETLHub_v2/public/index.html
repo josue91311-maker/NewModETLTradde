@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ETL Hub v2 — Centro de Control</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Top Navigation Bar -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-logo">E2</div>
+        <div>
+          <h1>ETL Hub v2</h1>
+          <div class="brand-sub" id="engine-subtitle">Orquestador Multi-Proceso Aislado • Tiempo Real</div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span class="sse-pill" id="sse-badge" title="Conexión de eventos en tiempo real">
+          <span class="dot-live"></span>
+          <span id="sse-label">Conectando...</span>
+        </span>
+
+        <button class="conn-pill" onclick="openGlobalConfigModal()" title="Editar conexión MongoDB y puerto">
+          <span>MongoDB:</span>
+          <strong id="banner-mongo-db">...</strong>
+          <span>@</span>
+          <span id="banner-mongo-uri">...</span>
+          <span id="banner-server-port">:6789</span>
+        </button>
+
+        <button class="btn btn-sm" onclick="reloadConfig()" title="Recargar etl_config.yaml sin detener procesos activos">
+          ↻ Recargar YAML
+        </button>
+
+        <button class="btn btn-sm" onclick="openGlobalConfigModal()">
+          ⚙ Config
+        </button>
+
+        <button class="btn btn-sm" id="theme-btn" onclick="toggleTheme()" title="Cambiar tema Oscuro / Claro">
+          ☀
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- KPI Strip -->
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">ETLs Configurados</div>
+        <div class="kpi-value" id="stat-total">0</div>
+        <div class="kpi-sub"><span id="stat-active">0</span> activados</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">En Ejecución</div>
+        <div class="kpi-value kpi-emerald" id="stat-running">0</div>
+        <div class="kpi-sub">Procesos OS aislados</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">En Cola</div>
+        <div class="kpi-value kpi-amber" id="stat-queued">0</div>
+        <div class="kpi-sub">Esperando cupo de grupo</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Errores Hoy</div>
+        <div class="kpi-value kpi-red" id="stat-errors">0</div>
+        <div class="kpi-sub">Éxito global: <strong id="stat-rate">100%</strong></div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Ejecuciones Totales</div>
+        <div class="kpi-value kpi-blue" id="stat-executions">0</div>
+        <div class="kpi-sub">Historial SQLite WAL</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Uptime & Hub RAM</div>
+        <div class="kpi-value kpi-cyan" id="stat-uptime" style="font-size: 20px; margin-top: 8px;">0d 0h 0m</div>
+        <div class="kpi-sub" id="stat-memory">RAM: -- MB</div>
+      </div>
+    </section>
+
+    <!-- Live Running Processes Strip -->
+    <section class="active-strip" id="active-strip">
+      <div class="active-strip-header">
+        <span>⚡ Procesos Activos en Tiempo Real</span>
+        <span style="font-size: 11.5px; color: var(--text-muted);">Cada proceso corre en su propio PID aislado sin bloquear el servidor</span>
+      </div>
+      <div class="active-chips" id="active-chips"></div>
+    </section>
+
+    <!-- Group Concurrency Cards -->
+    <section class="groups-grid" id="groups-grid"></section>
+
+    <!-- Main Processes Table -->
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">📋 Procesos ETL</h2>
+        <div class="pill-group">
+          <input type="text" class="input input-search" id="etl-search" placeholder="🔍 Buscar proceso, archivo .py o grupo..." oninput="renderETLs()" />
+        </div>
+      </div>
+
+      <div class="panel-toolbar">
+        <div class="pill-group" id="group-filters">
+          <button class="pill active" data-group="all" onclick="filterGroup('all')">Todos los grupos</button>
+        </div>
+        <div class="pill-group" id="status-filters">
+          <button class="pill active" data-status="all" onclick="filterStatus('all')">Todos</button>
+          <button class="pill" data-status="enabled" onclick="filterStatus('enabled')">Activos</button>
+          <button class="pill" data-status="running" onclick="filterStatus('running')">En Ejecución</button>
+          <button class="pill" data-status="error" onclick="filterStatus('error')">Con Error</button>
+          <button class="pill" data-status="disabled" onclick="filterStatus('disabled')">Desactivados</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 110px;">Estado</th>
+              <th>Proceso / Script .PY</th>
+              <th>Horario & Próxima</th>
+              <th>Última Ejecución</th>
+              <th style="width: 90px;">Prom.</th>
+              <th style="width: 65px; text-align: center;">Logs</th>
+              <th style="width: 240px;">Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="etl-body">
+            <tr><td colspan="7" class="empty-cell">Cargando procesos...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Execution History Panel -->
+    <section class="panel">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">🕒 Historial General de Ejecuciones</h2>
+          <div style="font-size: 12px; color: var(--text-muted);" id="history-total-info">Cargando historial...</div>
+        </div>
+        <div class="pill-group">
+          <button class="btn btn-sm btn-danger" onclick="purgeAllLogsQuick()">🗑 Borrar Todo</button>
+          <button class="btn btn-sm btn-outline-danger" onclick="openPurgeModal()">🧹 Purgar por Antigüedad</button>
+          <button class="btn btn-sm" onclick="loadHistory(1)">↻ Actualizar</button>
+        </div>
+      </div>
+
+      <div class="panel-toolbar">
+        <div class="pill-group">
+          <label style="font-size: 12px; color: var(--text-muted);">Desde:</label>
+          <input type="date" class="input" id="history-start-date" onchange="loadHistory(1)" />
+          <label style="font-size: 12px; color: var(--text-muted);">Hasta:</label>
+          <input type="date" class="input" id="history-end-date" onchange="loadHistory(1)" />
+          <button class="btn btn-sm btn-primary" onclick="setHistoryFilterToday()">Hoy</button>
+          <button class="btn btn-sm" onclick="setHistoryFilterDays(7)">7 días</button>
+          <button class="btn btn-sm" onclick="clearHistoryDateFilter()">Todas</button>
+        </div>
+        <div class="pill-group">
+          <select class="select" id="history-etl-filter" onchange="loadHistory(1)">
+            <option value="">Todos los ETLs</option>
+          </select>
+          <select class="select" id="history-status-filter" onchange="loadHistory(1)">
+            <option value="all">Todos los estados</option>
+            <option value="success">Éxito</option>
+            <option value="error">Error</option>
+            <option value="running">Ejecutando</option>
+            <option value="cancelled">Cancelado</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Fecha y Hora</th>
+              <th>Proceso / Script</th>
+              <th>Grupo</th>
+              <th>Resultado</th>
+              <th>Duración</th>
+              <th>Origen</th>
+              <th>PID</th>
+              <th style="text-align: center;">Log</th>
+            </tr>
+          </thead>
+          <tbody id="history-body">
+            <tr><td colspan="8" class="empty-cell">Sin registros</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="pagination-bar">
+        <div style="font-size: 12px; color: var(--text-muted);" id="history-page-info">Página 1 de 1</div>
+        <div class="page-btns" id="history-pagination"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== MODALS ==================== -->
+
+  <!-- 1. Live Console Modal (SSE Streaming) -->
+  <div class="modal-backdrop" id="liveMonitorModal">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3 id="live-etl-title">Monitor en Vivo</h3>
+          <div style="font-size: 12px; color: var(--text-muted);">
+            <span class="mono-tag" id="live-py-badge">script.py</span>
+            <span class="badge badge-idle" id="live-group-badge" style="margin-left: 6px;">grupo</span>
+            <span class="mono-tag" id="live-pid-badge" style="margin-left: 6px;">PID: --</span>
+          </div>
+        </div>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('liveMonitorModal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="live-header-card">
+          <div>
+            <div id="live-status-badge" class="badge badge-running"><span class="dot-live"></span> Ejecutando en vivo</div>
+            <div id="live-subtext" style="font-size: 12.5px; color: var(--text-muted); margin-top: 6px;">
+              Transmitiendo salida stdout/stderr en tiempo real...
+            </div>
+          </div>
+          <div style="text-align: right;">
+            <div class="live-timer" id="live-timer-display">00:00</div>
+            <div style="font-size: 11px; color: var(--text-dim);">Tiempo transcurrido</div>
+          </div>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+          <strong style="font-size: 12.5px;">Consola en Tiempo Real (stdout / stderr)</strong>
+          <div class="pill-group">
+            <label style="font-size: 12px; color: var(--text-muted); display: flex; align-items: center; gap: 5px;">
+              <input type="checkbox" id="live-autoscroll" checked /> Auto-scroll
+            </label>
+            <button class="btn btn-xs" onclick="copyText('live-log-console')">📋 Copiar</button>
+          </div>
+        </div>
+        <div class="console-box" id="live-log-console">Esperando salida del proceso...</div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-danger" id="live-cancel-btn" onclick="cancelMonitoredETL()">⏹ Detener Proceso</button>
+        <button class="btn" onclick="closeModal('liveMonitorModal')">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. Per-Job History Modal -->
+  <div class="modal-backdrop" id="jobHistoryModal">
+    <div class="modal modal-xl">
+      <div class="modal-header">
+        <div>
+          <h3>Historial de Ejecuciones del Job</h3>
+          <div style="font-size: 12px; color: var(--text-muted); font-family: var(--mono);" id="job-history-subtitle"></div>
+        </div>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('jobHistoryModal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="panel-toolbar" style="border-radius: 8px; margin-bottom: 14px; border: 1px solid var(--border);">
+          <div class="pill-group">
+            <input type="date" class="input" id="job-modal-start-date" onchange="loadJobHistory(1)" />
+            <input type="date" class="input" id="job-modal-end-date" onchange="loadJobHistory(1)" />
+            <button class="btn btn-sm btn-primary" onclick="setJobModalFilterToday()">Hoy</button>
+            <button class="btn btn-sm" onclick="clearJobModalDateFilter()">Todas</button>
+          </div>
+          <button class="btn btn-sm btn-outline-danger" onclick="purgeJobLogsQuick()">🗑 Borrar Logs de este Job</button>
+        </div>
+        <div class="table-wrap" style="border: 1px solid var(--border); border-radius: 8px;">
+          <table>
+            <thead>
+              <tr>
+                <th>Fecha y Hora</th>
+                <th>Resultado</th>
+                <th>Duración</th>
+                <th>Origen</th>
+                <th>Mensaje / Error</th>
+                <th style="text-align: center;">Acción</th>
+              </tr>
+            </thead>
+            <tbody id="job-history-body">
+              <tr><td colspan="6" class="empty-cell">Cargando...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="pagination-bar" style="border-top: none; padding-left: 0; padding-right: 0;">
+          <div style="font-size: 12px; color: var(--text-muted);" id="job-history-page-info">Página 1</div>
+          <div class="page-btns" id="job-history-pagination"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="closeModal('jobHistoryModal')">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. Log Detail Modal -->
+  <div class="modal-backdrop" id="logModal">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3 id="log-etl-title">Registro de Ejecución</h3>
+          <div style="font-size: 12px; color: var(--text-muted);" id="log-execution-time"></div>
+        </div>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('logModal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="display: flex; justify-content: flex-end; margin-bottom: 8px;">
+          <button class="btn btn-xs" onclick="copyText('log-content-box')">📋 Copiar Log</button>
+        </div>
+        <div class="console-box" id="log-content-box">Sin información de logs disponible.</div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="closeModal('logModal')">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. Schedule Editor Modal -->
+  <div class="modal-backdrop" id="scheduleModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>🕒 Modificar Horario de Ejecución</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('scheduleModal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="edit-etl-name" />
+        <div class="field">
+          <label>Proceso ETL</label>
+          <div id="edit-display-name" style="font-weight: 700; color: var(--primary);"></div>
+        </div>
+        <div class="field">
+          <label>Tipo de Programación</label>
+          <select class="select" id="schedule-type" onchange="onScheduleTypeChange()">
+            <option value="interval">Intervalo de Minutos (con Rango Horario)</option>
+            <option value="fixed_times">Horas Fijas en el Día</option>
+            <option value="cron">Expresión Cron (Diario, Semanal, etc.)</option>
+          </select>
+        </div>
+
+        <div id="section-interval">
+          <div class="field">
+            <label>Ejecutar cada (minutos)</label>
+            <input type="number" class="input" id="sched-minutes" min="1" max="1440" value="5" />
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label>Hora Inicio</label>
+              <input type="time" class="input" id="sched-start-time" value="05:00" />
+            </div>
+            <div class="field">
+              <label>Hora Fin</label>
+              <input type="time" class="input" id="sched-end-time" value="21:00" />
+            </div>
+          </div>
+        </div>
+
+        <div id="section-fixed" style="display: none;">
+          <div class="field">
+            <label>Horas fijas (separadas por coma, formato HH:MM)</label>
+            <input type="text" class="input" id="sched-fixed-times" placeholder="05:20, 08:20, 12:20, 15:15, 18:15" />
+            <small>Ejemplo: 05:20, 08:20, 12:20, 15:15, 18:15</small>
+          </div>
+        </div>
+
+        <div id="section-cron" style="display: none;">
+          <div class="field">
+            <label>Expresión Cron (Minuto Hora Día Mes DíaSemana)</label>
+            <input type="text" class="input" id="sched-cron-expr" placeholder="30 4 * * *" style="font-family: var(--mono);" />
+            <small>Ejemplo: <code>30 4 * * *</code> = Todos los días a las 04:30 AM (America/Lima)</small>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="closeModal('scheduleModal')">Cancelar</button>
+        <button class="btn btn-primary" onclick="saveSchedule()">Guardar Cambios</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. Global Config Modal -->
+  <div class="modal-backdrop" id="globalConfigModal">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h3>⚙ Configuración Global & Conexiones</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('globalConfigModal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="grid-2">
+          <div class="field">
+            <label>URI de Conexión MongoDB Principal</label>
+            <input type="text" class="input" id="cfg-mongo-uri" style="font-family: var(--mono);" />
+          </div>
+          <div class="field">
+            <label>Base de Datos MongoDB Principal</label>
+            <input type="text" class="input" id="cfg-mongo-db" style="font-family: var(--mono);" />
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label>Puerto Web del Dashboard</label>
+            <input type="number" class="input" id="cfg-server-port" min="1024" max="65535" />
+            <small>Si cambias el puerto, reinicia el servicio.</small>
+          </div>
+          <div class="field">
+            <label>Timeout Máximo por Proceso (minutos)</label>
+            <input type="number" class="input" id="cfg-timeout-mins" min="1" max="1440" />
+            <small>Protege contra procesos colgados indefinidamente.</small>
+          </div>
+        </div>
+
+        <h4 style="margin: 14px 0 8px; font-size: 13px; color: var(--text-muted);">Conexiones definidas en etl_config.yaml</h4>
+        <div class="table-wrap" style="border: 1px solid var(--border); border-radius: 8px;">
+          <table>
+            <thead>
+              <tr>
+                <th>Nombre</th>
+                <th>Tipo</th>
+                <th>Servidor / URI</th>
+                <th>Base de Datos</th>
+                <th>Pool</th>
+              </tr>
+            </thead>
+            <tbody id="cfg-connections-body"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="closeModal('globalConfigModal')">Cancelar</button>
+        <button class="btn btn-success" onclick="saveGlobalConfig()">Guardar Configuración</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. Group Concurrency Modal -->
+  <div class="modal-backdrop" id="groupConcurrencyModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>⚡ Concurrencia del Grupo</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('groupConcurrencyModal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="conc-group-key" />
+        <div class="field">
+          <label>Grupo</label>
+          <div id="conc-group-name" style="font-weight: 700; color: var(--primary);"></div>
+        </div>
+        <div class="field">
+          <label>Modo de Ejecución</label>
+          <select class="select" id="conc-mode" onchange="onConcModeChange()">
+            <option value="parallel">Paralelo (Múltiples procesos simultáneos)</option>
+            <option value="sequential">Secuencial (1 a la vez, resto en cola)</option>
+          </select>
+        </div>
+        <div class="field" id="conc-max-wrap">
+          <label>Máximo de procesos simultáneos</label>
+          <input type="number" class="input" id="conc-max" min="1" max="50" value="5" />
+          <small>Si se excede este límite, los nuevos procesos entran ordenadamente en cola.</small>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="closeModal('groupConcurrencyModal')">Cancelar</button>
+        <button class="btn btn-primary" onclick="saveGroupConcurrency()">Aplicar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7. Purge Logs Modal -->
+  <div class="modal-backdrop" id="purgeModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>🧹 Purgar Historial de Logs</h3>
+        <button class="btn btn-ghost btn-sm" onclick="closeModal('purgeModal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="color: var(--text-muted); margin-top: 0;">Selecciona el rango de antigüedad a eliminar para liberar espacio en disco:</p>
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+          <label class="active-chip" style="cursor: pointer;">
+            <input type="radio" name="purgeOption" value="7" checked />
+            <div><strong>Más de 7 días</strong><div style="font-size: 11.5px; color: var(--text-muted);">Conserva la última semana</div></div>
+          </label>
+          <label class="active-chip" style="cursor: pointer;">
+            <input type="radio" name="purgeOption" value="30" />
+            <div><strong>Más de 30 días</strong><div style="font-size: 11.5px; color: var(--text-muted);">Conserva el último mes</div></div>
+          </label>
+          <label class="active-chip" style="cursor: pointer;">
+            <input type="radio" name="purgeOption" value="90" />
+            <div><strong>Más de 90 días</strong><div style="font-size: 11.5px; color: var(--text-muted);">Conserva el último trimestre</div></div>
+          </label>
+          <label class="active-chip" style="cursor: pointer;">
+            <input type="radio" name="purgeOption" value="365" />
+            <div><strong>Más de 1 año (365 días)</strong></div>
+          </label>
+          <label class="active-chip" style="cursor: pointer; border-color: rgba(239,68,68,0.4);">
+            <input type="radio" name="purgeOption" value="0" />
+            <div><strong style="color: var(--danger);">Borrar TODO el Historial</strong><div style="font-size: 11.5px; color: var(--text-muted);">Elimina todos los registros</div></div>
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="closeModal('purgeModal')">Cancelar</button>
+        <button class="btn btn-danger" onclick="executePurge()">Purgar Ahora</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div class="toast-stack" id="toast-stack"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

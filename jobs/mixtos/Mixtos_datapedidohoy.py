@@ -1,0 +1,150 @@
+# archivo: Mixtos_datapedidohoy.py
+
+import pyodbc
+import pymongo
+from datetime import datetime, timezone
+import logging
+import pandas as pd
+
+
+class PedidosHoyETL:
+    # Configuración de la conexión a SQL Server
+    sql_server_conn_str = (
+        "DRIVER={SQL Server};"
+        "SERVER=192.168.2.16;"
+        "DATABASE=digalimenta41;"
+        "UID=Test10;"
+        "PWD=Peru2023"
+    )
+
+    # Configuración de la conexión a MongoDB
+    mongo_client = pymongo.MongoClient("mongodb://192.168.2.49:27020/")
+    mongo_db = mongo_client["tradde-mixtos"]
+    main_collection = mongo_db["ventashoypedidos"]
+
+    # Consulta SQL con placeholders para paginación
+    sql_query = '''
+    SELECT 
+        cast(Cp.IDPersona as varchar(20)) +'-'+cast(ProductoServicio.IDClaseProductoServicio as varchar(20))+'-'+ 
+        cast(CpDistribucion.IDFuerzaVentas  as varchar(20)) as llave,
+        Cp.IDPersona AS IDCliente,
+        ProductoServicio.IDClaseProductoServicio AS IDVegaLinea,
+        CpDistribucion.IDFuerzaVentas AS IDFuerzaventa,
+        Cp.Fecha AS fecha,
+        SUM(ISNULL(ItemCp.Total, 0)) AS venta
+    FROM SVBD7524.DIGALIMENTA41.dbo.Cp WITH (NOLOCK)
+    INNER JOIN SVBD7524.DIGALIMENTA41.dbo.Pedido WITH (NOLOCK) ON Cp.PKID = Pedido.PKID
+    INNER JOIN SVBD7524.DIGALIMENTA41.dbo.CpDistribucion WITH (NOLOCK) ON CpDistribucion.PKID = Pedido.PKID
+    INNER JOIN SVBD7524.DIGALIMENTA41.dbo.ItemCp WITH (NOLOCK) ON Cp.PKID = ItemCp.IDCp
+    INNER JOIN SVBD7524.DIGALIMENTA41.dbo.ItemProducto WITH (NOLOCK) ON ItemCp.PKID = ItemProducto.PKID
+    INNER JOIN SVBD7524.DIGALIMENTA41.dbo.Producto WITH (NOLOCK) ON ItemProducto.IDProducto = Producto.PKID
+    INNER JOIN SVBD7524.DIGALIMENTA41.dbo.ProductoServicio WITH (NOLOCK) ON Producto.PKID = ProductoServicio.PKID
+    WHERE 
+        (Cp.Fecha >= CONVERT(DATE, GETDATE()))
+        AND Cp.Anulado = 0 
+        AND Producto.IDProveedor = 90005 
+    GROUP BY 
+        cast(Cp.IDPersona as varchar(20)) +'-'+cast(ProductoServicio.IDClaseProductoServicio as varchar(20))+'-'+ 
+        cast(CpDistribucion.IDFuerzaVentas  as varchar(20)),
+        Cp.IDPersona,
+        ProductoServicio.IDClaseProductoServicio,
+        Cp.Fecha,
+        CpDistribucion.IDFuerzaVentas
+    ORDER BY llave
+    OFFSET {offset} ROWS
+    FETCH NEXT {batch_size} ROWS ONLY
+    '''
+
+    @classmethod
+    def ejecutar_etl(cls):
+        """
+        Método principal que ejecuta el proceso ETL para actualizar los datos de pedidos del día.
+        """
+        print("Iniciando proceso ETL PedidosHoy...")
+        logging.info("Proceso ETL PedidosHoy comenzando...")
+
+        try:
+            # Crear colección temporal con nombre único
+            temp_collection_name = f"temp_ventashoypedidos_{datetime.now().strftime('%Y%m%d%H%M%S')}"
+            temp_collection = cls.mongo_db[temp_collection_name]
+            print(f"Colección temporal creada: {temp_collection_name}")
+
+            offset = 0
+            batch_size = 10000
+            total_records = 0
+
+            with pyodbc.connect(cls.sql_server_conn_str) as conn:
+                print("Conexión establecida con SQL Server")
+                while True:
+                    formatted_query = cls.sql_query.format(offset=offset, batch_size=batch_size)
+
+                    df = pd.read_sql_query(formatted_query, conn)
+
+                    if df.empty:
+                        print("No se encontraron más registros. Proceso completado.")
+                        logging.info("No se encontraron más registros.")
+                        break
+
+                    print(f"Procesando lote de {len(df)} registros...")
+                    logging.info(f"Procesando {len(df)} registros...")
+
+                    # Convertir DataFrame a lista de dicts
+                    records = df.to_dict('records')
+
+                    # Procesar campos
+                    for record in records:
+                        record['IDCliente'] = int(record['IDCliente'])
+                        record['IDVegaLinea'] = int(record['IDVegaLinea'])
+                        record['IDFuerzaventa'] = int(record['IDFuerzaventa'])
+                        record['fecha'] = datetime.strptime(
+                            str(record['fecha']), '%Y-%m-%d'
+                        ).replace(tzinfo=timezone.utc)
+                        record['venta'] = float(record['venta'])
+                        record['update'] = datetime.now(timezone.utc)
+
+                        # llave como _id
+                        record['_id'] = record.pop('llave')
+
+                    # Upsert en Mongo temporal
+                    result = temp_collection.bulk_write([
+                        pymongo.UpdateOne({'_id': r['_id']}, {'$set': r}, upsert=True)
+                        for r in records
+                    ])
+
+                    print(f"Registros insertados/actualizados: {result.upserted_count + result.modified_count}")
+                    total_records += len(records)
+                    offset += batch_size
+
+            # Reemplazo de colección
+            temp_count = temp_collection.count_documents({})
+            print(f"Registros en temporal: {temp_count}")
+
+            if temp_count > 0:
+                old_collection_name = f"old_ventashoypedidos_{datetime.now().strftime('%Y%m%d%H%M%S')}"
+                cls.main_collection.rename(old_collection_name)
+                print(f"Colección principal renombrada a: {old_collection_name}")
+
+                temp_collection.rename("ventashoypedidos")
+                print("Colección temporal renombrada a 'ventashoypedidos'")
+
+                cls.mongo_db[old_collection_name].drop()
+                print(f"Colección antigua {old_collection_name} eliminada")
+                logging.info("Actualización completada en MongoDB.")
+            else:
+                print("Temporal vacía. No se actualizó la colección principal.")
+                temp_collection.drop()
+
+            print(f"ETL finalizado. Total registros: {total_records}")
+            logging.info(f"ETL finalizado. Total: {total_records}")
+
+        except Exception as e:
+            print(f"Error en ETL: {str(e)}")
+            logging.error(f"Error en ETL: {str(e)}")
+            if 'temp_collection' in locals():
+                temp_collection.drop()
+                print(f"Temporal {temp_collection_name} eliminada por error")
+            raise
+
+
+if __name__ == "__main__":
+    PedidosHoyETL.ejecutar_etl()

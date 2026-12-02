@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+ETLHub_v2/node_modules/
+
+# Python caches
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*$py.class
+
+# Runtime data & logs
+logs/
+ETLHub_v2/logs/
+*.log
+data/*.db
+data/*.db-wal
+data/*.db-shm
+ETLHub_v2/data/*.db
+ETLHub_v2/data/*.db-wal
+ETLHub_v2/data/*.db-shm
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

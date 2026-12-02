@@ -1,0 +1,17 @@
+{
+  "name": "etl-hub-v2",
+  "version": "2.0.0",
+  "description": "ETL Hub v2 - Orquestador de ETLs de alta concurrencia en Node.js con aislamiento por procesos y monitoreo en tiempo real",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node --no-warnings src/server.js",
+    "dev": "node --no-warnings --watch src/server.js"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "js-yaml": "^4.1.0"
+  }
+}

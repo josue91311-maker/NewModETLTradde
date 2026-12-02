@@ -1,0 +1,261 @@
+server:
+  host: 0.0.0.0
+  port: 6789
+  db_path: data/etl_hub.db
+  log_file: logs/etl_hub.log
+  python_executable: python
+  timezone: America/Lima
+  job_timeout_minutes: 60
+etl_paths:
+- ../jobs
+- ../jobs/mixtos
+- ../jobs/tiendas
+- ../jobs/cargas_independientes
+- ../jobs/carga_extra
+- ../jobs/maestros
+- ../jobs/promociones
+connections:
+  mongo_main:
+    uri: mongodb://192.168.2.49:27020
+    database: tradde-mixtos
+    max_pool: 25
+  sql_vega:
+    driver: SQL Server
+    server: 192.168.2.16
+    database: digalimenta41
+    uid: Test10
+    pwd: Peru2023
+    pool_size: 5
+  sql_distribucion:
+    driver: SQL Server
+    server: 192.168.2.50
+    database: Distribucion
+    uid: Test10
+    pwd: Peru2023
+    pool_size: 3
+  sql_replica:
+    driver: SQL Server
+    server: 192.168.2.72
+    database: digalimentarep2
+    uid: Test10
+    pwd: Peru2023
+    pool_size: 3
+  mongo_tradde:
+    uri: mongodb://192.168.2.49:27020
+    database: tradde-mixtos
+    max_pool: 20
+  mongo_nestle:
+    uri: mongodb://192.168.2.49:27018
+    database: tradde-nestle
+    max_pool: 10
+groups:
+  tiendas:
+    display_name: Sincronización Tiendas
+    execution_mode: parallel
+    max_concurrent: 10
+  mixtos:
+    display_name: Sincronización Mixtos
+    execution_mode: parallel
+    max_concurrent: 10
+  maestros:
+    display_name: Maestros (Productos, Vendedores, Clientes)
+    execution_mode: parallel
+    max_concurrent: 10
+etls:
+  c_m_clientes:
+    display_name: Conversión Clientes Tiendas (SQL)
+    py_file: C_M_Clientes.py
+    group: tiendas
+    module: C_M_Clientes
+    class: SQLServerToMongoMigration
+    method: migrate_data
+    enabled: true
+    schedule:
+      type: interval
+      every_minutes: 10
+      active_hours:
+      - '06:30'
+      - '20:30'
+    save_logs: false
+  c_m_mercaderia:
+    display_name: Conversión Mercaderías Tiendas (SQL)
+    py_file: C_M_Mercaderia.py
+    group: tiendas
+    module: C_M_Mercaderia
+    class: SQLServerToMongoMigration
+    method: migrate_product_data
+    enabled: true
+    schedule:
+      type: interval
+      every_minutes: 10
+      active_hours:
+      - '06:30'
+      - '20:30'
+    save_logs: false
+  vg_m_clientes:
+    display_name: Vista General Clientes Tiendas (SQL)
+    py_file: VG_M_Clientes.py
+    group: tiendas
+    module: VG_M_Clientes
+    class: SQLServerToMongoMigration
+    method: migrate_data
+    enabled: true
+    schedule:
+      type: interval
+      every_minutes: 5
+      active_hours:
+      - '06:30'
+      - '20:30'
+    save_logs: false
+  vg_m_mercaderia:
+    display_name: Vista General Mercaderías Tiendas (SQL)
+    py_file: VG_M_Mercaderia.py
+    group: tiendas
+    module: VG_M_Mercaderia
+    class: SQLServerToMongoMigration
+    method: migrate_product_data
+    enabled: true
+    schedule:
+      type: interval
+      every_minutes: 5
+      active_hours:
+      - '06:30'
+      - '20:30'
+    save_logs: false
+  etl_maestro_mixtos_cliente:
+    display_name: Maestro Cliente (Mixtos)
+    py_file: Etl_Maestro_Mixtos_cliente.py
+    group: maestros
+    module: Etl_Maestro_Mixtos_cliente
+    class: null
+    method: ejecutar_tareas
+    enabled: true
+    schedule:
+      type: cron
+      expression: 30 5 * * *
+  etl_maestro_mixtos_producto:
+    display_name: Maestro Producto (Tipo, Marca, Línea, Unidad)
+    py_file: Etl_Maestro_Mixtos_Producto.py
+    group: maestros
+    module: Etl_Maestro_Mixtos_Producto
+    class: null
+    method: ejecutar_tareas
+    enabled: true
+    schedule:
+      type: cron
+      expression: 0 4 * * *
+  etl_maestro_mixtos_vendedor:
+    display_name: Maestro Vendedor (Mixtos)
+    py_file: Etl_Maestro_Mixtos_Vendedor.py
+    group: maestros
+    module: Etl_Maestro_Mixtos_Vendedor
+    class: null
+    method: ejecutar_tareas
+    enabled: true
+    schedule:
+      type: cron
+      expression: 15 4 * * *
+  mixtos_carga_stock:
+    display_name: Mixtos - Carga Stock Radar
+    py_file: Mixtos_CargaStock.py
+    group: mixtos
+    module: Mixtos_CargaStock
+    class: StockRadarSync
+    method: ejecutar_sincronizacion
+    enabled: true
+    schedule:
+      type: interval
+      every_minutes: 80
+      active_hours:
+      - '05:00'
+      - '21:00'
+    save_logs: false
+  mixtos_datapedidohoy:
+    display_name: Mixtos - Pedidos del Día
+    py_file: Mixtos_datapedidohoy.py
+    group: mixtos
+    module: Mixtos_datapedidohoy
+    class: PedidosHoyETL
+    method: ejecutar_etl
+    enabled: true
+    schedule:
+      type: interval
+      every_minutes: 6
+      active_hours:
+      - '05:00'
+      - '20:00'
+    save_logs: false
+  mixtos_carga_pedido_descuento:
+    display_name: Mixtos - Pedidos Descuento
+    py_file: Mixtos_carga_pedido_descuento.py
+    group: mixtos
+    module: Mixtos_carga_pedido_descuento
+    class: PedidosHoyETL
+    method: ejecutar_etl
+    enabled: true
+    schedule:
+      type: interval
+      every_minutes: 7
+      active_hours:
+      - '05:00'
+      - '20:00'
+    save_logs: false
+  mixtos_vegapuntos:
+    display_name: Mixtos - Vega Cuota Puntos Soles
+    py_file: Mixtos_vegapuntos.py
+    group: mixtos
+    module: Mixtos_vegapuntos
+    class: VegaCuotaPuntosSolesSyncRadar
+    method: ejecutar_sincronizacion
+    enabled: true
+    schedule:
+      type: cron
+      expression: 0 9 * * *
+  mixtos_comparacionlistaprecios:
+    display_name: Mixtos - Comparación Lista Precios
+    py_file: Mixtos_comparacionlistaprecios.py
+    group: mixtos
+    module: Mixtos_comparacionlistaprecios
+    class: ListaPreciosUnidadMedidasSyncRadar
+    method: ejecutar_sincronizacion
+    enabled: false
+    schedule:
+      type: cron
+      expression: 35 5 * * *
+  mixtos_carga_zonasrutavendedor:
+    display_name: Mixtos - Zonas Ruta Vendedor
+    py_file: Mixtos_Carga_zonasrutavendedor.py
+    group: mixtos
+    module: Mixtos_Carga_zonasrutavendedor
+    class: ZonaRutaVendedorSyncRadar
+    method: ejecutar_sincronizacion
+    enabled: true
+    schedule:
+      type: cron
+      expression: 10 5 * * *
+  actualizarhistoricoforcemixtos_auto:
+    display_name: Mixtos - Actualizar Histórico Force Auto
+    py_file: actualizarhistoricoforcemixtos_auto.py
+    group: mixtos
+    module: actualizarhistoricoforcemixtos_auto
+    class: null
+    method: refresh_materialized_view
+    enabled: true
+    schedule:
+      type: cron
+      expression: 30 4 * * *
+  mixtos_lista_precios:
+    display_name: Mixtos - Lista de Precios
+    py_file: Mixtos_ListaPrecios.py
+    group: mixtos
+    module: Mixtos_ListaPrecios
+    class: ListaPreciosSyncRadar
+    method: ejecutar_sincronizacion
+    enabled: true
+    schedule:
+      type: interval
+      every_minutes: 90
+      active_hours:
+      - '05:00'
+      - '21:00'
+    save_logs: false
