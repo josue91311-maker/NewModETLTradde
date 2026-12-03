@@ -6,6 +6,36 @@ const { ROOT_DIR } = require('./config');
 
 const MAX_LOG_BYTES = 512 * 1024; // 512 KB cap per execution log
 
+// Detect errors printed by legacy Python scripts that catch exceptions and still exit with code 0
+const SILENT_ERROR_PATTERNS = [
+  /Traceback \(most recent call last\):/i,
+  /E11000 duplicate key error/i,
+  /batch op errors occurred/i,
+  /Error en la operaci[oóÃ³]+n:/i,
+  /Error en la ejecuci[oóÃ³]+n/i,
+  /Error ejecutando/i,
+  /Error en ejecutar_tareas:/i,
+  /Ocurri[oóÃ³]+ un error:/i,
+  /Error de conexi[oóÃ³]+n/i,
+  /ServerSelectionTimeoutError/i,
+  /OperationFailure/i,
+  /pyodbc\.Error/i,
+  /❌\s*Error:/i,
+];
+
+function detectSilentErrorInLogs(logText) {
+  if (!logText) return null;
+  const lines = logText.split(/\r?\n/);
+  for (const line of lines) {
+    for (const pattern of SILENT_ERROR_PATTERNS) {
+      if (pattern.test(line)) {
+        return line.trim().slice(0, 350);
+      }
+    }
+  }
+  return null;
+}
+
 class ETLExecutor {
   constructor(configManager, db, eventBus, logger) {
     this.configManager = configManager;
@@ -268,6 +298,12 @@ class ETLExecutor {
         errMsg = lastLine
           ? `Código de salida ${code ?? signal}: ${lastLine.slice(0, 300)}`
           : `Proceso terminó con código ${code ?? signal}`;
+      } else {
+        // Even with exit code 0, check for swallowed errors printed by legacy scripts
+        const silentErr = detectSilentErrorInLogs(ctx.logBuffer);
+        if (silentErr) {
+          errMsg = `Error detectado en salida: ${silentErr}`;
+        }
       }
       this._finalize(ctx, code, errMsg);
     });

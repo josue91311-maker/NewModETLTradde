@@ -527,41 +527,39 @@ def obtener_ruta_script(nombre_script):
 
 def update_mongodb_conversion_tablavendedores():
     print("Iniciando la generación del conversion_vendedor...")
-    try:
-        script_path = obtener_ruta_script('conversion_vendedores.py')
-        result = subprocess.run([sys.executable, script_path], capture_output=True, text=True)
-        if result.returncode == 0:
-            print("Ejecución exitosa de conversion_tablavendedor")
-            print(result.stdout)
-            log_file_path = r'C:\EtlTradde\Proyecto_davinci_back\Carga_Mixtos\log\process_log_vendedor.txt' 
-            try:
-                log_completion(log_file_path)
-            except Exception:
-                pass
-        else:
-            print("Error en la ejecución de conversion_tablavendedor")
-            print(result.stderr)
-    except Exception as e:
-        print(f"Error al intentar ejecutar conversion_tablavendedor: {e}")
+    script_path = obtener_ruta_script('conversion_vendedores.py')
+    result = subprocess.run([sys.executable, script_path], capture_output=True, text=True, encoding='utf-8', errors='replace')
+    if result.stdout:
+        print(result.stdout)
+    if result.returncode == 0:
+        print("Ejecución exitosa de conversion_tablavendedor")
+        log_file_path = r'C:\EtlTradde\Proyecto_davinci_back\Carga_Mixtos\log\process_log_vendedor.txt' 
+        try:
+            log_completion(log_file_path)
+        except Exception:
+            pass
+    else:
+        err_msg = result.stderr.strip() or result.stdout.strip() or f"returncode={result.returncode}"
+        print(f"Error en la ejecución de conversion_tablavendedor: {err_msg}", file=sys.stderr)
+        raise RuntimeError(f"Error en conversion_tablavendedor: {err_msg}")
 
 def update_mongodb_conversion_vistavendedores():
     print("Iniciando la generación del vista_vendedor...")
-    try:
-        script_path = obtener_ruta_script('vista_general_vendedor.py')
-        result = subprocess.run([sys.executable, script_path], capture_output=True, text=True)
-        if result.returncode == 0:
-            print("Ejecución exitosa de vista_vendedor")
-            print(result.stdout)
-            log_file_path = r'C:\EtlTradde\Proyecto_davinci_back\Carga_Mixtos\log\process_log_vendedor_vistageneral.txt' 
-            try:
-                log_completion(log_file_path)
-            except Exception:
-                pass
-        else:
-            print("Error en la ejecución de vista_vendedor")
-            print(result.stderr)
-    except Exception as e:
-        print(f"Error al intentar ejecutar vista_vendedor: {e}")
+    script_path = obtener_ruta_script('vista_general_vendedor.py')
+    result = subprocess.run([sys.executable, script_path], capture_output=True, text=True, encoding='utf-8', errors='replace')
+    if result.stdout:
+        print(result.stdout)
+    if result.returncode == 0:
+        print("Ejecución exitosa de vista_vendedor")
+        log_file_path = r'C:\EtlTradde\Proyecto_davinci_back\Carga_Mixtos\log\process_log_vendedor_vistageneral.txt' 
+        try:
+            log_completion(log_file_path)
+        except Exception:
+            pass
+    else:
+        err_msg = result.stderr.strip() or result.stdout.strip() or f"returncode={result.returncode}"
+        print(f"Error en la ejecución de vista_vendedor: {err_msg}", file=sys.stderr)
+        raise RuntimeError(f"Error en vista_vendedor: {err_msg}")
 
 
  
@@ -582,7 +580,8 @@ def ejecutar_tareas():
         for funcion in funciones:
             funcion()
     except Exception as e:
-        print(f"Error en ejecutar_tareas: {e}")
+        print(f"Error en ejecutar_tareas: {e}", file=sys.stderr)
+        raise
         
 # Programación de la tarea
 #schedule.every().monday.at("19:50").do(generar_csv_distrito)

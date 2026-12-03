@@ -1,3 +1,4 @@
+import sys
 from pymongo import MongoClient
 from pymongo.errors import ServerSelectionTimeoutError, OperationFailure
 import pandas as pd
@@ -77,6 +78,7 @@ try:
         # Proyección para seleccionar los campos específicos
         {
             '$project': {
+                '_id': 0,
                 'PKID_Vendedor': '$master_persona.ID_Vega',  # PKID del vendedor, no de master_persona
                 'ID_Vega': '$master_persona.ID_Vega',  # ID_Vega de Nestle_Vendedor
                 'IDVegaSucursal': '$sucursal.ID_Vega',
@@ -131,9 +133,12 @@ try:
     else:
         print("No se encontraron resultados con la consulta.")
 
-except ServerSelectionTimeoutError:
-    print("Error de conexión a MongoDB. El servidor no está disponible.")
+except ServerSelectionTimeoutError as e:
+    print(f"Error de conexión a MongoDB. El servidor no está disponible: {e}", file=sys.stderr)
+    sys.exit(1)
 except OperationFailure as e:
-    print(f"Error en la operación: {e}")
+    print(f"Error en la operación: {e}", file=sys.stderr)
+    sys.exit(1)
 except Exception as e:
-    print(f"Ocurrió un error: {e}")
+    print(f"Ocurrió un error: {e}", file=sys.stderr)
+    sys.exit(1)
