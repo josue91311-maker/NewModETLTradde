@@ -186,6 +186,7 @@ class ETLExecutor {
       ...process.env,
       PYTHONUNBUFFERED: '1',
       PYTHONIOENCODING: 'utf-8',
+      PYTHONUTF8: '1',
       ETLHUB_PATHS: etlPaths.join(path.delimiter),
       MONGO_URI: mongoMain.uri || process.env.MONGO_URI || '',
       MONGO_DB: mongoMain.database || process.env.MONGO_DB || '',

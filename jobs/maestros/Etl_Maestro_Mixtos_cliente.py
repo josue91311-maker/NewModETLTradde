@@ -549,7 +549,7 @@ def generar_csv_direccion_cliente():
     print("Iniciando la generación del CSV de dirección del cliente...")
     try:
         script_path = obtener_ruta_script('carga_direccion_cliente.py')
-        result = subprocess.run([sys.executable, script_path], capture_output=True, text=True)
+        result = subprocess.run([sys.executable, script_path], capture_output=True, text=True, encoding='utf-8', errors='replace')
         if result.returncode == 0:
             print("Ejecución exitosa de direccion_cliente")
             print(result.stdout)
@@ -563,7 +563,7 @@ def generar_csv_persona_master_cliente():
     print("Iniciando la generación del master cliente...")
     try:
         script_path = obtener_ruta_script('carga_master_cliente.py')
-        result = subprocess.run([sys.executable, script_path], capture_output=True, text=True)
+        result = subprocess.run([sys.executable, script_path], capture_output=True, text=True, encoding='utf-8', errors='replace')
         if result.returncode == 0:
             print("Ejecución exitosa de carga_master_cliente")
             print(result.stdout)
@@ -736,7 +736,7 @@ def generar_csv_cliente():
     print("Iniciando la generación del cliente...")
     try:
         script_path = obtener_ruta_script('carga_cliente.py')
-        result = subprocess.run([sys.executable, script_path], capture_output=True, text=True)
+        result = subprocess.run([sys.executable, script_path], capture_output=True, text=True, encoding='utf-8', errors='replace')
         if result.returncode == 0:
             print("Ejecución exitosa de carga_cliente")
             print(result.stdout)
@@ -752,7 +752,7 @@ def generar_csv_direccion():
     print("Iniciando la generación del direccion...")
     try:
         script_path = obtener_ruta_script('carga_direccion.py')
-        result = subprocess.run([sys.executable, script_path], capture_output=True, text=True)
+        result = subprocess.run([sys.executable, script_path], capture_output=True, text=True, encoding='utf-8', errors='replace')
         if result.returncode == 0:
             print("Ejecución exitosa de carga_direccion")
             print(result.stdout)
@@ -850,7 +850,7 @@ def update_mongodb_conversiontablaclientes():
     print("Iniciando la generación del conversion_tablaclientes...")
     try:
         script_path = obtener_ruta_script('conversion_clientes.py')
-        result = subprocess.run([sys.executable, script_path], capture_output=True, text=True)
+        result = subprocess.run([sys.executable, script_path], capture_output=True, text=True, encoding='utf-8', errors='replace')
         if result.returncode == 0:
             print("Ejecución exitosa de conversion_tablaclientes")
             print(result.stdout)
@@ -869,7 +869,7 @@ def update_mongodb_vista_cliente():
     print("Iniciando la generación del vista cliente...")
     try:
         script_path = obtener_ruta_script('vista_general_cliente.py')
-        result = subprocess.run([sys.executable, script_path], capture_output=True, text=True)
+        result = subprocess.run([sys.executable, script_path], capture_output=True, text=True, encoding='utf-8', errors='replace')
         if result.returncode == 0:
             print("Ejecución exitosa de vista cliente")
             log_file_path = r'C:\EtlTradde\Proyecto_davinci_back\Carga_valvoline\log\process_log_cliente_vistageneral.txt' 

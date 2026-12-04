@@ -580,7 +580,7 @@ def generar_csv_Unidad():
     print("Iniciando la generación del unidad vista general ...")
     try:
         script_path = obtener_ruta_script('carga_unidad.py')
-        result = subprocess.run([sys.executable, script_path], capture_output=True, text=True)
+        result = subprocess.run([sys.executable, script_path], capture_output=True, text=True, encoding='utf-8', errors='replace')
         if result.returncode == 0:
             print("Ejecución exitosa de unidad vista general")
             print(result.stdout)
@@ -595,7 +595,7 @@ def generar_csv_Mercaderia():
     print("Iniciando la generación del mercaderia vista general ...")
     try:
         script_path = obtener_ruta_script('carga_mercaderia.py')
-        result = subprocess.run([sys.executable, script_path], capture_output=True, text=True)
+        result = subprocess.run([sys.executable, script_path], capture_output=True, text=True, encoding='utf-8', errors='replace')
         if result.returncode == 0:
             print("Ejecución exitosa de mercaderia vista general")
             print(result.stdout)
@@ -611,7 +611,7 @@ def update_mongodb_conversion_tablamercaderias():
     print("Iniciando la generación del conversion_productos...")
     try:
         script_path = obtener_ruta_script('conversion_productos.py')
-        result = subprocess.run([sys.executable, script_path], capture_output=True, text=True)
+        result = subprocess.run([sys.executable, script_path], capture_output=True, text=True, encoding='utf-8', errors='replace')
         if result.returncode == 0:
             print("Ejecución exitosa de conversion_tablaproductos")
             print(result.stdout)
@@ -630,7 +630,7 @@ def update_mongodb_conversion_vista_general_mercaderias():
     print("Iniciando la generación del conversion_productos vista general ...")
     try:
         script_path = obtener_ruta_script('vista_general_mercaderia.py')
-        result = subprocess.run([sys.executable, script_path], capture_output=True, text=True)
+        result = subprocess.run([sys.executable, script_path], capture_output=True, text=True, encoding='utf-8', errors='replace')
         if result.returncode == 0:
             print("Ejecución exitosa de conversion_tablaproductos vista general")
             print(result.stdout)
